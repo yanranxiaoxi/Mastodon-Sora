@@ -1,6 +1,6 @@
 # Mastodon Sora 改造说明
 
-本文记录本仓库相对上游 Mastodon v4.7.7 的改动，以及在升级 Mastodon 时重放改造的注意事项。目的是把“改了什么”和“如何迁移”集中保存，避免升级时直接覆盖上游文件而丢失定制。
+本文记录本仓库相对上游 Mastodon v5.0.0 的改动，以及在升级 Mastodon 时重放改造的注意事项。目的是把“改了什么”和“如何迁移”集中保存，避免升级时直接覆盖上游文件而丢失定制。
 
 ## 项目结构与基线
 
@@ -10,7 +10,9 @@
 2. 将 `src/` 下的内容复制到上游源码根目录；例如 `src/app/models/media_attachment.rb` 覆盖上游的 `app/models/media_attachment.rb`。
 3. 将覆盖后的源码打包并构建 Docker 镜像。
 
-当前上游版本为 **v4.7.7**。`src/` 下的文件大多是完整文件副本，而非独立补丁；升级时应将下面列出的定制逐项合并到新版本对应文件中，不要盲目将旧副本覆盖到新源码上，否则可能丢掉上游修复和新功能。
+5.0.0 已移除旧撰写容器：字数计数器与发布校验分别读取实例配置，缺失时均回退到 20,000。品牌图标与字标使用直接绘制的 SVG，不再通过 `symbol/use` 引用；媒体模型保留上游对 HEIC/HEIF/AVIF 的临时禁用。
+
+当前上游版本为 **v5.0.0**。`src/` 下的文件大多是完整文件副本，而非独立补丁；升级时应将下面列出的定制逐项合并到新版本对应文件中，不要盲目将旧副本覆盖到新源码上，否则可能丢掉上游修复和新功能。
 
 ## 改造清单
 
@@ -42,7 +44,8 @@
 涉及文件：
 
 - `src/app/validators/status_length_validator.rb`
-- `src/app/javascript/mastodon/features/compose/containers/compose_form_container.js`
+- `src/app/javascript/mastodon/features/compose/components/selectors.ts`
+- `src/app/javascript/mastodon/reducers/slices/composer.ts`
 
 改动内容：
 
@@ -94,7 +97,7 @@
 
 改动内容：
 
-- Mastodon 版本号当前为 `4.7.7`。
+- Mastodon 版本号当前为 `5.0.0`。
 - 构建元数据固定为 `sora`，因此运行时版本字符串带有 `+sora`。
 - 源码仓库标识固定为 `yanranxiaoxi/Mastodon-Sora`，用于生成源码链接；上游配置读取逻辑被注释。
 
@@ -109,12 +112,12 @@
 工作流：
 
 - 仅在 Git tag 上运行。
-- `replace` 阶段下载 Mastodon v4.7.7、应用 `src/` 覆盖并产出 `mastodon.tar.gz` artifact。
+- `replace` 阶段下载 Mastodon v5.0.0、应用 `src/` 覆盖并产出 `mastodon.tar.gz` artifact。
 - `build` 阶段使用 Docker-in-Docker 构建 `linux/amd64` 镜像，tag 使用当前 Git tag，并额外标记 `stable`。
 - 镜像同时推送到 Docker Hub 和当前 GitLab Container Registry。构建命令显式关闭 provenance 与 SBOM（`--provenance=false --sbom=false`），避免生成相关 attestation/manifest 造成私有 Registry 兼容问题。
 - 发布需要 GitLab CI 中预先配置 Docker Hub 和 Registry 凭据变量。
 
-升级时检查 `.gitlab-ci.yml` 中的上游下载 URL、目标平台、镜像仓库/标签、CI runner 标签和凭据变量；确认下载版本与 `src/lib/mastodon/version.rb` 一致。当前 CI 源码 tag（例如 `v4.7.7-a`）与应用运行时版本字符串（`4.7.7+sora`）是不同用途，不应误认为是同一个值。
+升级时检查 `.gitlab-ci.yml` 中的上游下载 URL、目标平台、镜像仓库/标签、CI runner 标签和凭据变量；确认下载版本与 `src/lib/mastodon/version.rb` 一致。当前 CI 源码 tag（例如 `v5.0.0-a`）与应用运行时版本字符串（`5.0.0+sora`）是不同用途，不应误认为是同一个值。
 
 ## 升级时的重放步骤
 
@@ -135,7 +138,8 @@
 | `src/app/chewy/statuses_index.rb` | `app/chewy/statuses_index.rb` | 状态中文分词及繁转简 |
 | `src/app/chewy/tags_index.rb` | `app/chewy/tags_index.rb` | 标签中文分词、繁转简及前缀搜索 |
 | `src/app/validators/status_length_validator.rb` | `app/validators/status_length_validator.rb` | 状态上限 20,000 |
-| `src/app/javascript/mastodon/features/compose/containers/compose_form_container.js` | `app/javascript/mastodon/features/compose/containers/compose_form_container.js` | 撰写框上限 fallback |
+| `src/app/javascript/mastodon/features/compose/components/selectors.ts` | `app/javascript/mastodon/features/compose/components/selectors.ts` | 字数计数器上限 fallback |
+| `src/app/javascript/mastodon/reducers/slices/composer.ts` | `app/javascript/mastodon/reducers/slices/composer.ts` | 发布校验上限 fallback |
 | `src/app/validators/poll_options_validator.rb` | `app/validators/poll_options_validator.rb` | 投票最多 16 项 |
 | `src/app/models/media_attachment.rb` | `app/models/media_attachment.rb` | 图片大小与像素上限 |
 | `src/app/javascript/images/*.svg` | `app/javascript/images/*.svg` | Sora 品牌图像 |
